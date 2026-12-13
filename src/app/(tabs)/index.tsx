@@ -981,7 +981,7 @@ export default function TonightScreen() {
         </View>
         <View style={st.searchRow}>
           <View style={{ flex: 1 }}>
-            <SearchField onOpen={() => router.push('/search')} placeholder="Search meets, places, people" accessibilityLabel="Search meets, places, people and addresses" />
+            <SearchField onOpen={() => router.push('/search')} placeholder="Search meets, places…" accessibilityLabel="Search meets, places, people and addresses" />
           </View>
           <View style={{ width: 132 }}>
             <SegmentedControl
