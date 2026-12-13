@@ -287,10 +287,11 @@ export function ReportButton({ onPress }: { onPress: () => void }) {
 export function NavIconChoices({ value, onChange }: { value: Partial<NavIconChoice> | null | undefined; onChange: (v: NavIconChoice) => void }) {
   const icon = navIconOf(value);
   const [error, setError] = useState<string | null>(null);
-  // Your own image: pick → square crop → plate check when one is found → stored on this phone only.
+  // Your own image: pick → square crop → plate check (blurred) → stored on this phone only.
   const flow = usePhotoFlow({
     aspect: '1:1',
-    plates: 'ifFound',
+    // Always the plate check, so the blur is seen (or added by hand) even when none was found.
+    plates: 'always',
     onError: setError,
     // A new picture starts as picked: a cut-out of the last one doesn't carry over.
     onPhoto: (ref) => onChange({ shape: 'photo', colour: icon.colour, photo: ref }),

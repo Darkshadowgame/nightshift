@@ -45,13 +45,22 @@ export async function finishPhoto(uri: string, boxes: PlateBox[], width?: number
 
 /**
  * Take the background off a stored photo: the car alone on transparent PNG, kept as a new photo. The
- * original is left as it is. Whatever the plate check did to the photo (a blurred plate) is in the
- * cut-out too, because it is cut from the stored photo. Null when this phone can't do it or finds no car.
+ * original is left as it is. Plates are blurred in the cut-out: the stored photo already has them blurred, and any still
+ * readable are covered before the cut. Null when this phone can't do it or finds no car.
  */
 export async function cutOutPhoto(ref: string): Promise<string | null> {
   if (!native) return null;
   try {
-    const out = await cutOut(photoUri(ref), 1024);
+    // Plates are blurred before the car is lifted out: any the detector still finds in the stored
+    // photo is covered first, so the cut-out can never show a readable one.
+    let src = photoUri(ref);
+    const found = await findPlates(src);
+    if (found?.boxes.length) {
+      const covered = await redact(src, found.boxes, 'pixelate', MAX_EDGE);
+      if (covered) src = covered.uri;
+    }
+    const out = await cutOut(src, 1024);
+    if (src !== photoUri(ref)) discardTemp(src);
     return out ? keep(out.uri, 'png') : null;
   } catch {
     return null;
