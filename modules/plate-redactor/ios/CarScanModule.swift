@@ -22,8 +22,12 @@ public class CarScanModule: Module {
     Events("onProgress")
 
     Function("isSupported") { () -> Bool in
-      if #available(iOS 17.0, *) { return ObjectCaptureSession.isSupported }
-      return false
+      // ObjectCaptureSession.isSupported is main actor isolated; read it on the main thread.
+      let read: () -> Bool = {
+        if #available(iOS 17.0, *) { return MainActor.assumeIsolated { ObjectCaptureSession.isSupported } }
+        return false
+      }
+      return Thread.isMainThread ? read() : DispatchQueue.main.sync(execute: read)
     }
 
     AsyncFunction("capture") { (promise: Promise) in
