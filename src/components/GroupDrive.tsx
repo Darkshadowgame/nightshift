@@ -14,7 +14,7 @@ export function GroupConsentText() {
   return (
     <View style={{ gap: SPACING.sm }}>
       <DsText v="body">{GROUP_CONSENT.body}</DsText>
-      <DsText v="caption">You can leave the group from the map at any time, and it stops being shared straight away.</DsText>
+      <DsText v="caption">You can leave the group from the map at any time, and sharing ends straight away.</DsText>
     </View>
   );
 }
