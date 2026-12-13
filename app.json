@@ -12,7 +12,7 @@
       "infoPlist": {
         "NSLocationWhenInUseUsageDescription": "Slipstream uses your location to show events and builds near you and to check you in at meets and cruise stops. While you are navigating it also keeps guiding you turn by turn, with spoken directions and the lock screen, after you lock the phone or switch app (iPhone shows a blue indicator). It stops as soon as navigation ends.",
         "NSPhotoLibraryUsageDescription": "Slipstream uses your photos so you can add pictures of your build.",
-        "NSCameraUsageDescription": "Slipstream uses the camera so you can photograph your build.",
+        "NSCameraUsageDescription": "Slipstream uses the camera so you can photograph your build and scan your car in 3D. Number plates are blurred on your phone.",
         "ITSAppUsesNonExemptEncryption": false,
         "LSApplicationQueriesSchemes": [
           "comgooglemaps",
@@ -62,7 +62,7 @@
         "expo-image-picker",
         {
           "photosPermission": "Slipstream uses your photos so you can add pictures of your builds, posts, messages and the places you visit. Number plates are blurred on your phone before anything is uploaded.",
-          "cameraPermission": "Slipstream uses the camera so you can photograph your build, a photo spot or a meet. Number plates are blurred on your phone before anything is uploaded.",
+          "cameraPermission": "Slipstream uses the camera so you can photograph your build, a photo spot or a meet, or scan your car in 3D. Number plates are blurred on your phone before anything is uploaded.",
           "microphonePermission": false
         }
       ],

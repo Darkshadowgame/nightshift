@@ -152,3 +152,6 @@ Work in this order. Each item ships over the air unless marked native.
    (`BADGE_TOLERANCE`), on the phone and in `public.dyno_badges()` (store the read figure with
    the run). Until then a sheet photo is enough for the badge and for Class, and others can
    report fake sheets. Typed runs with no sheet never change Class (since REVIEW-10).
+
+## 3D scan of your own car (13 Dec 2026)
+Scan screen at `/car-scan` (button under Your own image in the icon picker). Swift in `modules/plate-redactor/ios/CarScanModule.swift`: Object Capture, plates blurred in every photo before the model is built, four-sided plate check on the finished model, live turnable view, transparent snapshot for the map icon. Not done: the model inside the driving view itself (the icon is a 3D-rendered picture), headings other than the one picture.
