@@ -68,7 +68,7 @@ function withoutUser(state: CrewState, userId: string): CrewState {
 /** The owner makes a member a host, or takes it away. Throws with a readable reason. */
 export function setCrewHost(state: CrewState, actorId: string, crewId: string, userId: string, host: boolean): CrewState {
   const crew = state.crews.find((c) => c.id === crewId);
-  if (!crew) throw new Error('That crew no longer exists.');
+  if (!crew) throw new Error("That crew doesn't exist any more.");
   if (crew.ownerId !== actorId) throw new Error('Only the crew owner can pick hosts.');
   if (!crew.memberIds.includes(userId)) throw new Error('They are not in this crew.');
   if (userId === crew.ownerId) throw new Error('The owner is always a host.');
@@ -79,7 +79,7 @@ export function setCrewHost(state: CrewState, actorId: string, crewId: string, u
 
 /** Join a crew as a plain member, leaving any other one. */
 export function joinCrew(state: CrewState, userId: string, crewId: string): CrewState {
-  if (!state.crews.some((c) => c.id === crewId)) throw new Error('That crew no longer exists.');
+  if (!state.crews.some((c) => c.id === crewId)) throw new Error("That crew doesn't exist any more.");
   const left = withoutUser(state, userId);
   return {
     crews: left.crews.map((c) => (c.id === crewId ? { ...c, memberIds: [...c.memberIds, userId] } : c)),
@@ -139,7 +139,7 @@ export function crewless(state: CrewState, except: string[] = []): User[] {
  */
 export function addToCrew(state: CrewState, actorId: string, crewId: string, userId: string): CrewState {
   const crew = state.crews.find((c) => c.id === crewId);
-  if (!crew) throw new Error('That crew no longer exists.');
+  if (!crew) throw new Error("That crew doesn't exist any more.");
   if (!isCrewHost(crew, actorId)) throw new Error('Only the owner and hosts can bring people in.');
   const user = state.users.find((u) => u.id === userId);
   if (!user) throw new Error('They are not on Slipstream any more.');

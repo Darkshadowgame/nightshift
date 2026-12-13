@@ -90,7 +90,7 @@ export default function SpotScreen() {
   const { spots } = useStore();
   const spot = spots.find((x) => x.id === id);
   // The header stays blank: the Hero carries the kind and the name.
-  if (!spot) return <NotFoundState what="Place" message="This place is no longer on Slipstream." />;
+  if (!spot) return <NotFoundState what="Place" message="This place isn't on Slipstream any more." />;
   return <SpotDetail spot={spot} />;
 }
 

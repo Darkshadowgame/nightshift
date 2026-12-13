@@ -63,7 +63,7 @@ export default function CrewScreen() {
     [crew, users, blocked],
   );
 
-  if (!crew) return <NotFoundState what="Crew" message="This crew no longer exists." />;
+  if (!crew) return <NotFoundState what="Crew" message="This crew doesn't exist any more." />;
 
   const meUser = users.find((u) => u.id === me);
   const member = crew.memberIds.includes(me);
@@ -76,7 +76,7 @@ export default function CrewScreen() {
   // Crew events you host only through your crew role: leaving (or joining another crew) ends that.
   const losing = crewHostLoss(me, { crews, users }, events, now);
   const losingText = losing.length
-    ? `You'll no longer host ${losing.map((e) => e.title).join(', ')}: you host ${losing.length === 1 ? 'it' : 'them'} as a crew host, not a named host.`
+    ? `You won't host ${losing.map((e) => e.title).join(', ')}: you host ${losing.length === 1 ? 'it' : 'them'} as a crew host, not a named host.`
     : null;
   const canAdd = member && canHost;
   const free = canAdd ? crewless({ crews, users }, [me, ...blocked]) : [];

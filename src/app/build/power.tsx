@@ -18,7 +18,7 @@ export default function PowerAndDyno() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { builds, me, saveBuild } = useStore();
   const b = builds.find((x) => x.id === id);
-  if (!b) return <NotFoundState what="Build" message="This build no longer exists." />;
+  if (!b) return <NotFoundState what="Build" message="This build doesn't exist any more." />;
   const mine = b.ownerId === me;
   const power = headlinePower(b);
   const whp = whpText(b);

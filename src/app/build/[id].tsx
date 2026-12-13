@@ -65,7 +65,7 @@ export default function BuildScreen() {
     nav.setOptions({ headerRight: () => <HeaderActions onMenu={() => setMenu(true)} /> });
   }, [nav, b]);
 
-  if (!b) return <NotFoundState what="Build" message="This build no longer exists." />;
+  if (!b) return <NotFoundState what="Build" message="This build doesn't exist any more." />;
 
   const owner = users.find((u) => u.id === b.ownerId);
   const letter = classOf(b);

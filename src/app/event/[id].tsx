@@ -253,7 +253,7 @@ export default function EventScreen() {
     }
   }
 
-  if (!e) return <NotFoundState what="Event" message="It may have been cancelled and removed, or the link is old." />;
+  if (!e) return <NotFoundState what="Meet" message="It may have been cancelled and removed, or the link is old." />;
 
   const ev = e;
   const colour = EVENT_COLOURS[ev.type];

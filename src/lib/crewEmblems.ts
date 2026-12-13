@@ -55,7 +55,7 @@ export function emblemOf(crew: Pick<Crew, 'id' | 'emblem'>): string {
 /** The owner picks the emblem. Throws with a readable reason. */
 export function withEmblem(crews: Crew[], actorId: string, crewId: string, key: string): Crew[] {
   const crew = crews.find((c) => c.id === crewId);
-  if (!crew) throw new Error('That crew no longer exists.');
+  if (!crew) throw new Error("That crew doesn't exist any more.");
   if (crew.ownerId !== actorId) throw new Error('Only the crew owner can change the emblem.');
   if (!isEmblem(key)) throw new Error('Pick one of the emblems on the list.');
   return crews.map((c) => (c.id === crewId ? { ...c, emblem: key } : c));

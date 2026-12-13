@@ -1,7 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { ScrollView, View } from 'react-native';
-import { Callout } from '../components/Detail';
+import { Callout, NotFoundState } from '../components/Detail';
 import { ActionBar, Button, Card, ChoiceGroup, DsText, ErrorState, PAGE_WITH_BAR, Section, SwitchRow, TextField } from '../components/ds';
 import { useCommunity } from '../lib/communityStore';
 import { REPORT_REASONS, reportProblem, type ReportReason, type ReportTarget } from '../lib/moderation';
@@ -55,6 +55,8 @@ export default function ReportScreen() {
       setBusy(false);
     }
   }
+
+  if (!p.id && !blocking) return <NotFoundState what="Page" message="There is nothing here to report. Open the report from the thing itself." />;
 
   if (done) {
     return (

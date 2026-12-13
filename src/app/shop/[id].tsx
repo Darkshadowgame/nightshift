@@ -77,8 +77,8 @@ export default function ShopScreen() {
           failed
             ? "Couldn't load the shop listings just now. Try again in a moment."
             : isLegacyShopId(id ?? '')
-              ? 'This link is from an older version of the app and no longer points at a shop.'
-              : 'This shop is no longer on the map. The listings are refreshed from OpenStreetMap with app updates.'
+              ? "This link is from an older version of the app and doesn't point at a shop any more."
+              : "This shop isn't on the map any more. The listings are refreshed from OpenStreetMap with app updates."
         }
       />
     );
