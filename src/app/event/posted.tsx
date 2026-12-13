@@ -41,7 +41,7 @@ export default function Posted() {
     return (
       <View style={{ flex: 1, backgroundColor: COLOR.surface.bg }}>
         {header}
-        <NotFoundState what="meet" />
+        <NotFoundState what="Meet" />
       </View>
     );
   }

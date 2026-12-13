@@ -63,7 +63,7 @@ export default function CarScan() {
     try {
       const ref = await modelIcon(front, (png) => keep(png, 'png'));
       if (!ref) {
-        setError('A number plate could be read in the picture, so it was not used. Scan again with the plates in clear view for part of the walk round.');
+        setError('A number plate was still readable in the icon, so it was not used. Scan again and keep the plates in view for part of the walk round, so they can be blurred.');
         return;
       }
       setSettings({ navIcon: { shape: 'photo', colour: navIconOf(settings.navIcon).colour, photo: ref } });
