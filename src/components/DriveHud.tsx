@@ -7,6 +7,8 @@ import { ARROWS, formatDistance } from '../lib/nav';
 import { ART, COLOR, RADII, ROAD_COLOUR, SPACING, tint, themedStyles } from '../theme';
 import { cutOutPhoto, cutOutAvailable, photoUri } from '../lib/photos';
 import { isCutOut } from '../lib/photoRefs';
+import { router } from 'expo-router';
+import { carScanAvailable } from '../../modules/plate-redactor/carScan';
 import { Button, ChoiceGroup, DsText, Icon, IconButton, Press, Sheet } from './ds';
 import { usePhotoFlow } from './PhotoFlow';
 import { LaneStrip } from './LaneStrip';
@@ -330,6 +332,7 @@ export function NavIconChoices({ value, onChange }: { value: Partial<NavIconChoi
           ) : !isCut && cutOutAvailable() ? (
             <Button label="Remove the background" tier="secondary" size="sm" busy={cutting} onPress={cutOutNow} />
           ) : null}
+          {carScanAvailable() ? <Button label="Scan your car in 3D" tier="secondary" size="sm" onPress={() => router.push('/car-scan')} /> : null}
           <DsText v="caption">Kept on this phone only. Nobody else sees your icon.</DsText>
         </View>
       ) : null}

@@ -98,7 +98,7 @@ function photoDir(): Directory {
 }
 
 /** Copy a finished photo into documents/photos and return its file name. Web keeps the URI. */
-function keep(uri: string, ext: 'jpg' | 'png' = 'jpg'): string {
+export function keep(uri: string, ext: 'jpg' | 'png' = 'jpg'): string {
   if (!native) return uri;
   const name = newPhotoName(undefined, undefined, ext);
   const source = new File(uri);

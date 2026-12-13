@@ -1,7 +1,7 @@
 Pod::Spec.new do |s|
   s.name           = 'PlateRedactor'
   s.version        = '1.0.0'
-  s.summary        = 'On-device number plate detection and redaction for Nightshift'
+  s.summary        = 'On-device number plate detection and redaction, and the 3D car scan, for Nightshift'
   s.description    = 'Finds UK number plates with Apple Vision text recognition and pixelates them, writing JPEGs with no metadata.'
   s.author         = ''
   s.homepage       = 'https://docs.expo.dev/modules/'

@@ -216,12 +216,9 @@ enum PlateRedactorCore {
     ]
   }
 
-  static func redact(uri: String, boxes: [[String: Double]], fill: Bool, maxPixelSize: Int) throws -> [String: Any] {
-    let cg = try loadOriented(uri: uri, maxPixelSize: maxPixelSize > 0 ? maxPixelSize : 2048)
-    let base = CIImage(cgImage: cg)
-    let W = Double(cg.width), H = Double(cg.height)
+  /// Pixelates (or fills) the normalised boxes on an image. Shared by photos and 3D scan frames.
+  static func apply(boxes: [[String: Double]], fill: Bool, to base: CIImage, width W: Double, height H: Double) throws -> CIImage {
     var output = base
-
     for b in boxes {
       guard let x = b["x"], let y = b["y"], let w = b["w"], let h = b["h"], w > 0, h > 0 else { continue }
       // Core Image uses a bottom-left origin.
@@ -241,6 +238,13 @@ enum PlateRedactorCore {
       }
       output = patch.composited(over: output)
     }
+    return output
+  }
+
+  static func redact(uri: String, boxes: [[String: Double]], fill: Bool, maxPixelSize: Int) throws -> [String: Any] {
+    let cg = try loadOriented(uri: uri, maxPixelSize: maxPixelSize > 0 ? maxPixelSize : 2048)
+    let base = CIImage(cgImage: cg)
+    let output = try apply(boxes: boxes, fill: fill, to: base, width: Double(cg.width), height: Double(cg.height))
 
     let context = CIContext()
     guard let rendered = context.createCGImage(output, from: base.extent) else { throw PlateRedactorError.cannotRender }
