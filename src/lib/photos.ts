@@ -1,7 +1,7 @@
 import { Directory, File, Paths } from 'expo-file-system';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { Platform } from 'react-native';
-import { detectPlates, plateRedactorAvailable, redact, type PlateBox } from '../../modules/plate-redactor';
+import { cutOut, cutOutAvailable, detectPlates, plateRedactorAvailable, redact, type PlateBox } from '../../modules/plate-redactor';
 import { isWholeImage, sourceRect, type Box, type Rotation } from './crop';
 import { isStoredName, nameFromPath, newPhotoName, PHOTO_DIR } from './photoRefs';
 
@@ -22,7 +22,7 @@ const MAX_EDGE = 2048;
 const WEB_MAX_EDGE = 1024;
 const native = Platform.OS !== 'web';
 
-export { plateRedactorAvailable };
+export { cutOutAvailable, plateRedactorAvailable };
 
 export async function findPlates(uri: string): Promise<{ width: number; height: number; boxes: PlateBox[] } | null> {
   try {
@@ -41,6 +41,30 @@ export async function finishPhoto(uri: string, boxes: PlateBox[], width?: number
   const redacted = await redact(uri, boxes, 'pixelate', MAX_EDGE);
   const done = redacted ? redacted.uri : await reencode(uri, width, height);
   return keep(done);
+}
+
+/**
+ * Take the background off a stored photo: the car alone on transparent PNG, kept as a new photo. The
+ * original is left as it is. Plates are blurred in the cut-out: the stored photo already has them blurred, and any still
+ * readable are covered before the cut. Null when this phone can't do it or finds no car.
+ */
+export async function cutOutPhoto(ref: string): Promise<string | null> {
+  if (!native) return null;
+  try {
+    // Plates are blurred before the car is lifted out: any the detector still finds in the stored
+    // photo is covered first, so the cut-out can never show a readable one.
+    let src = photoUri(ref);
+    const found = await findPlates(src);
+    if (found?.boxes.length) {
+      const covered = await redact(src, found.boxes, 'pixelate', MAX_EDGE);
+      if (covered) src = covered.uri;
+    }
+    const out = await cutOut(src, 1024);
+    if (src !== photoUri(ref)) discardTemp(src);
+    return out ? keep(out.uri, 'png') : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -83,9 +107,9 @@ function photoDir(): Directory {
 }
 
 /** Copy a finished photo into documents/photos and return its file name. Web keeps the URI. */
-function keep(uri: string): string {
+function keep(uri: string, ext: 'jpg' | 'png' = 'jpg'): string {
   if (!native) return uri;
-  const name = newPhotoName();
+  const name = newPhotoName(undefined, undefined, ext);
   const source = new File(uri);
   const target = new File(photoDir(), name);
   source.copySync(target);

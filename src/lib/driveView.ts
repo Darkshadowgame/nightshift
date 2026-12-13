@@ -41,8 +41,9 @@ export function roadOnRoute(route: NavRoute, progress: Progress, maxOff = 40): s
   if (progress.snap.off > maxOff) return null;
   const passed = progress.stepIndex < 0 ? route.steps.length - 1 : progress.stepIndex - 1;
   for (let i = passed; i >= 0 && i >= passed - 3; i--) {
-    if (route.steps[i].kind === 'arrive') break;
-    const road = roadFromInstruction(route.steps[i].text);
+    const st = route.steps[i];
+    if (!st || st.kind === 'arrive') break;
+    const road = roadFromInstruction(st.text);
     if (road) return road;
   }
   return null;
@@ -70,6 +71,7 @@ export function bannerFor(route: NavRoute, progress: Progress): BannerInfo | nul
   const i = progress.stepIndex;
   if (i < 0) return null;
   const step = route.steps[i];
+  if (!step) return null;
   const after = route.steps[i + 1];
   const exitOf = (s: { kind: Manoeuvre; text: string }) => (s.kind === 'roundabout' ? roundaboutExit(s.text) : null);
   // A roundabout with its exit drawn in the symbol says the road, else just "Take the 3rd exit".
@@ -209,6 +211,8 @@ export interface NavIcon {
   colour: string;
   /** Your own image (shape 'photo'): a stored photo name (photos.ts), on this phone only. */
   photo?: string | null;
+  /** When `photo` is a cut-out of another photo: that photo, so "Put the background back" can return to it. */
+  photoOriginal?: string | null;
 }
 
 export const DEFAULT_NAV_ICON: NavIcon = { shape: 'arrow', colour: 'white' };
@@ -218,11 +222,11 @@ export function navIconOf(saved: Partial<NavIcon> | null | undefined): NavIcon &
   const colour = NAV_ICON_COLOURS.find((c) => c.id === saved?.colour) ?? NAV_ICON_COLOURS[0];
   // Your own image needs its photo; without one it's the default arrow.
   if (saved?.shape === 'photo' && typeof saved.photo === 'string' && saved.photo) {
-    return { shape: 'photo', colour: colour.id, hex: colour.hex, photo: saved.photo };
+    return { shape: 'photo', colour: colour.id, hex: colour.hex, photo: saved.photo, ...(saved.photoOriginal ? { photoOriginal: saved.photoOriginal } : {}) };
   }
   const shape = NAV_ICON_SHAPES.some((s) => s.id === saved?.shape) ? saved!.shape! : DEFAULT_NAV_ICON.shape;
   // The photo is kept when you switch back to a drawn icon, so "Your own image" can come back to it.
-  return { shape, colour: colour.id, hex: colour.hex, ...(saved?.photo ? { photo: saved.photo } : {}) };
+  return { shape, colour: colour.id, hex: colour.hex, ...(saved?.photo ? { photo: saved.photo } : {}), ...(saved?.photoOriginal ? { photoOriginal: saved.photoOriginal } : {}) };
 }
 
 // ---------------------------------------------------------------------------

@@ -255,6 +255,8 @@ interface Active {
 }
 
 interface Hud {
+  /** The route this progress was measured on (Active.gen): a new route makes older progress stale. */
+  gen: number;
   progress: Progress;
   ahead: RouteCamera[];
   zone: { zone: RouteZone; inside: boolean; average: number | null } | null;
@@ -394,6 +396,15 @@ function DriveSession({ plan }: { plan: NavPlan }) {
   const say = useCallback((text: string) => {
     if (!mutedRef.current) speak(text, voiceRef.current).catch(() => undefined);
   }, []);
+  // A turn instruction is said once the screen showing it has been drawn, never before it: onFix queues
+  // the words, and this runs after the render that carries the same fix's banner.
+  const sayAfterRender = useRef<string | null>(null);
+  useEffect(() => {
+    const text = sayAfterRender.current;
+    if (!text) return;
+    sayAfterRender.current = null;
+    say(text);
+  }, [hud, say]);
 
   /** Drive this route: cameras and zones on it, where each stop is, and the first instruction said. */
   const activate = useCallback(
@@ -655,7 +666,7 @@ function DriveSession({ plan }: { plan: NavPlan }) {
         const due = dueAnnouncement(a.route, progress, f.speed, said.current, `g${a.gen}`);
         if (due) {
           said.current.add(due.key);
-          say(due.text);
+          sayAfterRender.current = due.text;
           spoke = true;
         }
       }
@@ -720,6 +731,7 @@ function DriveSession({ plan }: { plan: NavPlan }) {
 
       const zoneShown = zs.inside ?? zs.ahead;
       setHud({
+        gen: a.gen,
         progress,
         ahead,
         zone: zoneShown
@@ -1047,7 +1059,10 @@ function DriveSession({ plan }: { plan: NavPlan }) {
   }, [pannedAt, nowMs, speedNow]);
 
   const route = active?.route;
-  const progress = hud?.progress;
+  // Progress measured on an earlier route (just rerouted, before the next fix) has step numbers that don't
+  // fit the new route: using it crashed the page. Wait for the first fix on the new route.
+  const hudNow = hud && hud.gen === active?.gen ? hud : null;
+  const progress = hudNow?.progress;
 
   // Day or night map (Auto: by the sun where you are; the demo's Friday night stays dark).
   const look = useMapAppearance(fix?.at ?? stops[0]?.at ?? null);
@@ -1265,7 +1280,7 @@ function DriveSession({ plan }: { plan: NavPlan }) {
   else if (!banner && route && progress) status = { arrow: ARROWS.straight, title: 'Follow the route', distance: formatDistance(progress.toEnd) };
 
   const roadName = routeRoad ?? osmRoad?.name ?? geoStreet;
-  const limit = shownLimit(hud?.limit ?? null, osmRoad?.limit ?? null);
+  const limit = shownLimit(hudNow?.limit ?? null, osmRoad?.limit ?? null);
   const speedMph = mphOf(speedNow);
   const over = overLimit(speedNow, limit);
   // Arrival times read the app's clock (the demo night's 21:10, not the phone's), so both demo runs match.
@@ -1277,12 +1292,12 @@ function DriveSession({ plan }: { plan: NavPlan }) {
 
   // One alert at a time over the map: the zone you're in or coming to, else the next camera.
   let alertPill: string | null = null;
-  if (hud?.zone) {
-    alertPill = hud.zone.inside
-      ? `AVG ZONE${hud.zone.zone.mph ? ` ${hud.zone.zone.mph}` : ''} · YOURS ${hud.zone.average ?? '–'} · ${formatDistance(hud.zone.zone.endAlong - along)} LEFT`
-      : `AVG ZONE IN ${formatDistance(hud.zone.zone.startAlong - along)}${hud.zone.zone.mph ? ` · ${hud.zone.zone.mph} MPH` : ''}`;
-  } else if (hud?.ahead[0]) {
-    alertPill = `CAMERA IN ${formatDistance(hud.ahead[0].along - along)}${hud.ahead[0].mph ? ` · ${hud.ahead[0].mph} MPH` : ''}`;
+  if (hudNow?.zone) {
+    alertPill = hudNow.zone.inside
+      ? `AVG ZONE${hudNow.zone.zone.mph ? ` ${hudNow.zone.zone.mph}` : ''} · YOURS ${hudNow.zone.average ?? '–'} · ${formatDistance(hudNow.zone.zone.endAlong - along)} LEFT`
+      : `AVG ZONE IN ${formatDistance(hudNow.zone.zone.startAlong - along)}${hudNow.zone.zone.mph ? ` · ${hudNow.zone.zone.mph} MPH` : ''}`;
+  } else if (hudNow?.ahead[0]) {
+    alertPill = `CAMERA IN ${formatDistance(hudNow.ahead[0].along - along)}${hudNow.ahead[0].mph ? ` · ${hudNow.ahead[0].mph} MPH` : ''}`;
   }
   const bakedRoad = noDirections && stops.some((x) => demoRoadTo(x.at));
   const credits = [osmRoad ? OSM_CREDIT : bakedRoad ? DEMO_ROAD_CREDIT : null, cameraAlerts && mapCameras.length > 0 ? CAMERA_CREDIT : null].filter(Boolean).join(' · ');

@@ -2,6 +2,7 @@ import { memo } from 'react';
 import { Image, View } from 'react-native';
 import Svg, { Circle, Ellipse, G, Path, Rect } from 'react-native-svg';
 import type { NavIconShape } from '../lib/driveView';
+import { isCutOut } from '../lib/photoRefs';
 import { ART } from '../theme';
 
 const INK = ART.ink;
@@ -46,6 +47,21 @@ function PhotoIcon({ uri, colour, size, rotation }: { uri: string; colour: strin
   const ring = Math.max(2, Math.round(size * 0.07));
   const disc = Math.round(size * 0.74);
   const top = Math.round((size - disc) / 2) + Math.round(size * 0.05);
+  if (isCutOut(uri)) {
+    // A cut-out car (background removed): no disc, so the car itself is the icon; the notch still leads.
+    const w = Math.round(size * 0.9);
+    return (
+      <View style={{ width: size, height: size, transform: [{ rotate: `${Math.round(rotation)}deg` }] }}>
+        <Svg width={size} height={size} viewBox="0 0 40 40" style={{ position: 'absolute' }}>
+          <Path d="M20 1.5 26 9.5H14Z" fill={colour} stroke={INK} strokeWidth={1.4} strokeLinejoin="round" />
+        </Svg>
+        <View style={{ position: 'absolute', left: (size - w) / 2, top: Math.round(size * 0.2), width: w, height: Math.round(size * 0.78) }}>
+          {/* Turned back so the car stays upright while the notch turns. */}
+          <Image source={{ uri }} style={{ width: '100%', height: '100%', transform: [{ rotate: `${-Math.round(rotation)}deg` }] }} resizeMode="contain" accessibilityIgnoresInvertColors />
+        </View>
+      </View>
+    );
+  }
   return (
     <View style={{ width: size, height: size, transform: [{ rotate: `${Math.round(rotation)}deg` }] }}>
       <Svg width={size} height={size} viewBox="0 0 40 40" style={{ position: 'absolute' }}>

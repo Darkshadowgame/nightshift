@@ -169,3 +169,11 @@ describe('the demo drive follows the baked road (Review 11)', () => {
     expect(route([a, b], [], 60, () => null)).toEqual(route([a, b]));
   });
 });
+
+describe('progress from an earlier route (just after a reroute)', () => {
+  test('a step number beyond the new route gives no banner instead of throwing', () => {
+    const p = progressOn(route, snapToRoute(route, route.coords[0]));
+    expect(() => bannerFor(route, { ...p, stepIndex: route.steps.length + 5 })).not.toThrow();
+    expect(bannerFor(route, { ...p, stepIndex: route.steps.length + 5 })).toBeNull();
+  });
+});
