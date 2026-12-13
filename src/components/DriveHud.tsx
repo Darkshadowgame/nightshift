@@ -5,7 +5,8 @@ import type { BannerInfo, MapOrientation, NavIcon as NavIconChoice, ShownLimit }
 import { NAV_ICON_COLOURS, NAV_ICON_SHAPES, navIconOf } from '../lib/driveView';
 import { ARROWS, formatDistance } from '../lib/nav';
 import { ART, COLOR, RADII, ROAD_COLOUR, SPACING, tint, themedStyles } from '../theme';
-import { photoUri } from '../lib/photos';
+import { cutOutPhoto, cutOutAvailable, photoUri } from '../lib/photos';
+import { isCutOut } from '../lib/photoRefs';
 import { Button, ChoiceGroup, DsText, Icon, IconButton, Press, Sheet } from './ds';
 import { usePhotoFlow } from './PhotoFlow';
 import { LaneStrip } from './LaneStrip';
@@ -291,8 +292,21 @@ export function NavIconChoices({ value, onChange }: { value: Partial<NavIconChoi
     aspect: '1:1',
     plates: 'ifFound',
     onError: setError,
+    // A new picture starts as picked: a cut-out of the last one doesn't carry over.
     onPhoto: (ref) => onChange({ shape: 'photo', colour: icon.colour, photo: ref }),
   });
+  const [cutting, setCutting] = useState(false);
+  const kept = { ...(icon.photo ? { photo: icon.photo } : {}), ...(icon.photoOriginal ? { photoOriginal: icon.photoOriginal } : {}) };
+  const isCut = isCutOut(icon.photo);
+  const cutOutNow = async () => {
+    if (!icon.photo || cutting) return;
+    setError(null);
+    setCutting(true);
+    const done = await cutOutPhoto(icon.photo);
+    setCutting(false);
+    if (done) onChange({ shape: 'photo', colour: icon.colour, photo: done, photoOriginal: icon.photo });
+    else setError("Couldn't find the car in that image. Try one with the whole car in view.");
+  };
   const shapes = [...NAV_ICON_SHAPES.map((x) => ({ key: x.id, label: x.label })), { key: 'photo' as const, label: 'Your own image' }];
   return (
     <View style={{ gap: SPACING.md }}>
@@ -304,13 +318,18 @@ export function NavIconChoices({ value, onChange }: { value: Partial<NavIconChoi
         value={icon.shape}
         onChange={(shape) => {
           if (shape === 'photo' && !icon.photo) flow.pick();
-          else onChange({ shape, colour: icon.colour, ...(icon.photo ? { photo: icon.photo } : {}) });
+          else onChange({ shape, colour: icon.colour, ...kept });
         }}
         options={shapes}
       />
       {icon.shape === 'photo' ? (
         <View style={{ gap: SPACING.xs }}>
           <Button label="Choose another image" tier="secondary" size="sm" busy={flow.busy} onPress={() => flow.pick()} />
+          {isCut && icon.photoOriginal ? (
+            <Button label="Put the background back" tier="secondary" size="sm" onPress={() => onChange({ shape: 'photo', colour: icon.colour, photo: icon.photoOriginal })} />
+          ) : !isCut && cutOutAvailable() ? (
+            <Button label="Remove the background" tier="secondary" size="sm" busy={cutting} onPress={cutOutNow} />
+          ) : null}
           <DsText v="caption">Kept on this phone only. Nobody else sees your icon.</DsText>
         </View>
       ) : null}
@@ -322,7 +341,7 @@ export function NavIconChoices({ value, onChange }: { value: Partial<NavIconChoi
       <ChoiceGroup
         label={icon.shape === 'photo' ? 'Ring colour' : 'Colour'}
         value={icon.colour}
-        onChange={(colour) => onChange({ shape: icon.shape, colour, ...(icon.photo ? { photo: icon.photo } : {}) })}
+        onChange={(colour) => onChange({ shape: icon.shape, colour, ...kept })}
         options={NAV_ICON_COLOURS.map((c) => ({ key: c.id, label: c.label }))}
       />
       {flow.view}

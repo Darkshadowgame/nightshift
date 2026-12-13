@@ -213,11 +213,49 @@ export function lanesAtJunction(
   if (!dir) return roundaboutOnly;
   const g = way.geometry;
   const end = dir === 'forward' ? g[g.length - 1] : g[0];
-  if (metresBetween({ lat: end.lat, lng: end.lon }, junction) > JUNCTION_REACH_M) return roundaboutOnly;
+  // A motorway or trunk road carries on past a slip road, so its way doesn't end at the exit: there the
+  // junction only has to lie on the way.
+  const fast = way.tags?.highway === 'motorway' || way.tags?.highway === 'trunk';
+  const reaches = metresBetween({ lat: end.lat, lng: end.lon }, junction) <= JUNCTION_REACH_M;
+  if (!reaches && !(fast && wayPassesWithin(g, junction, JUNCTION_REACH_M))) return roundaboutOnly;
   const tags = lanesTag(way.tags, dir);
   const lanes = parseTurnLanes(tags.turn);
-  if (!lanes) return roundaboutOnly;
-  return matchLanes(lanes, kind, text, parseDestinationLanes(tags.destination, lanes.length)) ?? roundaboutOnly;
+  if (lanes) return matchLanes(lanes, kind, text, parseDestinationLanes(tags.destination, lanes.length)) ?? roundaboutOnly;
+  // No turn lanes tagged (most UK roads, nearly every motorway exit): with the lane count known, a
+  // left turn or exit is from the left-hand lane and a right one from the right-hand lane.
+  const count = laneCount(way.tags, dir);
+  return (count ? inferLanes(count, kind) : null) ?? roundaboutOnly;
+}
+
+function wayPassesWithin(g: { lat: number; lon: number }[], at: LatLng, metres: number): boolean {
+  for (let i = 0; i + 1 < g.length; i++) {
+    const { off } = projectOnSegment(at, { lat: g[i].lat, lng: g[i].lon }, { lat: g[i + 1].lat, lng: g[i + 1].lon });
+    if (off <= metres) return true;
+  }
+  return false;
+}
+
+/** How many lanes your direction has: `lanes:forward` / `:backward`, or `lanes` on a one-way road or motorway. */
+export function laneCount(tags: Record<string, string> | undefined, dir: WayDirection): number | null {
+  const t = tags ?? {};
+  const oneway = t.oneway === 'yes' || t.oneway === '1' || t.oneway === '-1' || t.highway === 'motorway' || t.highway === 'motorway_link';
+  const raw = t[`lanes:${dir}`] ?? (oneway ? t.lanes : undefined);
+  const n = raw ? Number.parseInt(raw, 10) : NaN;
+  return Number.isFinite(n) && n >= 2 && n <= MAX_LANES ? n : null;
+}
+
+const LEFT_KINDS: Manoeuvre[] = ['left', 'sharpLeft', 'slightLeft', 'keepLeft'];
+const RIGHT_KINDS: Manoeuvre[] = ['right', 'sharpRight', 'slightRight', 'keepRight'];
+
+/** Lanes with no markings known: the outside lane for the side you turn or leave on, the arrows plain. */
+export function inferLanes(count: number, kind: Manoeuvre): LaneStrip | null {
+  const left = LEFT_KINDS.includes(kind);
+  if (!left && !RIGHT_KINDS.includes(kind)) return null;
+  const lanes: LaneShown[] = Array.from({ length: count }, (_, i) => ({
+    arrows: ['through'] as LaneArrow[],
+    on: left ? i === 0 : i === count - 1,
+  }));
+  return { lanes, exit: undefined };
 }
 
 /** Lanes show from this far before the manoeuvre (m). */

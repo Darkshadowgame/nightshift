@@ -26,3 +26,14 @@ describe('photos a save no longer uses', () => {
     expect(droppedPhotos([], ['ph-a.jpg'])).toEqual([]);
   });
 });
+
+describe('cut-out photos', () => {
+  const { isCutOut, newPhotoName: mk } = require('../src/lib/photoRefs');
+  test('a cut-out is kept as a PNG, anything else is not one', () => {
+    expect(mk(undefined, undefined, 'png')).toMatch(/\.png$/);
+    expect(isCutOut(mk(undefined, undefined, 'png'))).toBe(true);
+    expect(isCutOut('file:///x/photos/ph-1.png?v=2')).toBe(true);
+    expect(isCutOut(mk())).toBe(false);
+    expect(isCutOut(null)).toBe(false);
+  });
+});

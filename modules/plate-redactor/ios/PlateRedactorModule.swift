@@ -21,6 +21,26 @@ public class PlateRedactorModule: Module {
       }
     }
 
+    // Subject cut-out (iOS 17 and later): false on older phones, where the app hides the button.
+    Function("cutOutAvailable") { () -> Bool in
+      if #available(iOS 17.0, *) { return true }
+      return false
+    }
+
+    AsyncFunction("cutOut") { (uri: String, maxPixelSize: Int, promise: Promise) in
+      DispatchQueue.global(qos: .userInitiated).async {
+        do {
+          if #available(iOS 17.0, *) {
+            promise.resolve(try PlateRedactorCore.cutOut(uri: uri, maxPixelSize: maxPixelSize))
+          } else {
+            throw PlateRedactorError.cannotRender
+          }
+        } catch {
+          promise.reject("ERR_CUT_OUT", error.localizedDescription)
+        }
+      }
+    }
+
     AsyncFunction("redact") { (uri: String, boxes: [[String: Double]], style: String, maxPixelSize: Int, promise: Promise) in
       DispatchQueue.global(qos: .userInitiated).async {
         do {
@@ -37,12 +57,14 @@ enum PlateRedactorError: LocalizedError {
   case cannotOpen
   case cannotRender
   case cannotWrite
+  case noSubject
 
   var errorDescription: String? {
     switch self {
     case .cannotOpen: return "Could not open the photo."
     case .cannotRender: return "Could not process the photo."
     case .cannotWrite: return "Could not save the photo."
+    case .noSubject: return "Could not find a car in the photo."
     }
   }
 }
@@ -233,6 +255,32 @@ enum PlateRedactorCore {
     CGImageDestinationAddImage(dest, rendered, [kCGImageDestinationLossyCompressionQuality: 0.85] as CFDictionary)
     guard CGImageDestinationFinalize(dest) else { throw PlateRedactorError.cannotWrite }
 
+    return ["uri": url.absoluteString, "width": rendered.width, "height": rendered.height]
+  }
+
+  /// Lifts the main subject (the car) off its background with Vision and writes a transparent PNG,
+  /// cropped to the subject. Anything already pixelated over a plate stays as it is: this only
+  /// removes the background around it.
+  @available(iOS 17.0, *)
+  static func cutOut(uri: String, maxPixelSize: Int) throws -> [String: Any] {
+    let cg = try loadOriented(uri: uri, maxPixelSize: maxPixelSize > 0 ? maxPixelSize : 1024)
+    let handler = VNImageRequestHandler(cgImage: cg, options: [:])
+    let request = VNGenerateForegroundInstanceMaskRequest()
+    try handler.perform([request])
+    guard let result = request.results?.first, !result.allInstances.isEmpty else { throw PlateRedactorError.noSubject }
+    let buffer = try result.generateMaskedImage(ofInstances: result.allInstances, from: handler, croppedToInstancesExtent: true)
+    let image = CIImage(cvPixelBuffer: buffer)
+    let context = CIContext()
+    guard let rendered = context.createCGImage(image, from: image.extent) else { throw PlateRedactorError.cannotRender }
+
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("cutout", isDirectory: true)
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    let url = dir.appendingPathComponent(UUID().uuidString + ".png")
+    guard let dest = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil) else {
+      throw PlateRedactorError.cannotWrite
+    }
+    CGImageDestinationAddImage(dest, rendered, nil)
+    guard CGImageDestinationFinalize(dest) else { throw PlateRedactorError.cannotWrite }
     return ["uri": url.absoluteString, "width": rendered.width, "height": rendered.height]
   }
 }

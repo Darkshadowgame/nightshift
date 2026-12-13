@@ -22,8 +22,13 @@ export function nameFromPath(ref: string): string | null {
   return m ? decodeURIComponent(m[1]) : null;
 }
 
-export function newPhotoName(random: () => number = Math.random, now = Date.now()): string {
-  return `ph-${now.toString(36)}${Math.floor(random() * 36 ** 6).toString(36).padStart(6, '0')}.jpg`;
+export function newPhotoName(random: () => number = Math.random, now = Date.now(), ext: 'jpg' | 'png' = 'jpg'): string {
+  return `ph-${now.toString(36)}${Math.floor(random() * 36 ** 6).toString(36).padStart(6, '0')}.${ext}`;
+}
+
+/** A stored photo (or its URI) that is a transparent cut-out: kept as a PNG. */
+export function isCutOut(ref: string | null | undefined): boolean {
+  return !!ref && /\.png(?:[?#].*)?$/i.test(ref);
 }
 
 /**

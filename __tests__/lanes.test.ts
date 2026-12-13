@@ -126,3 +126,21 @@ describe('demo junctions', () => {
     expect(demoJunctionAt(route.steps[1].at)).toBe(j);
   });
 });
+
+describe('lanes with no turn:lanes tag (motorway exits and town roads)', () => {
+  const { inferLanes, laneCount } = require('../src/lib/lanes');
+  test('a left exit lights the left lane, a right turn the right lane', () => {
+    expect(inferLanes(3, 'slightLeft').lanes.map((l: { on: boolean }) => l.on)).toEqual([true, false, false]);
+    expect(inferLanes(3, 'right').lanes.map((l: { on: boolean }) => l.on)).toEqual([false, false, true]);
+  });
+  test('straight on, and roundabouts, say nothing', () => {
+    expect(inferLanes(3, 'straight')).toBeNull();
+    expect(inferLanes(3, 'roundabout')).toBeNull();
+  });
+  test('lane count: your direction, or the plain tag on a motorway', () => {
+    expect(laneCount({ highway: 'motorway', lanes: '4' }, 'forward')).toBe(4);
+    expect(laneCount({ highway: 'primary', lanes: '2' }, 'forward')).toBeNull();
+    expect(laneCount({ highway: 'primary', 'lanes:forward': '2' }, 'forward')).toBe(2);
+    expect(laneCount({ highway: 'motorway', lanes: '1' }, 'forward')).toBeNull();
+  });
+});
