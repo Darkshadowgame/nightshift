@@ -338,10 +338,17 @@ export function secondsBetween(route: NavRoute, from: number, to: number): numbe
   return total;
 }
 
+/**
+ * A roundabout's step sits where you enter it, but you are still on it, heading for the exit, for a
+ * little after. Its instruction stays the next one for this long so the screen and the voice don't
+ * jump to what follows (often the next roundabout) while you are still going round this one.
+ */
+export const ROUNDABOUT_HOLD_M = 35;
+
 export function progressOn(route: NavRoute, snap: Snap): Progress {
   const along = snap.along;
-  const stepIndex = route.steps.findIndex((s) => s.along > along + 3);
-  const toStep = stepIndex >= 0 ? route.steps[stepIndex].along - along : 0;
+  const stepIndex = route.steps.findIndex((s) => s.along + (s.kind === 'roundabout' ? ROUNDABOUT_HOLD_M : 0) > along + 3);
+  const toStep = stepIndex >= 0 ? Math.max(0, route.steps[stepIndex].along - along) : 0;
   let leg = route.legs.findIndex((l) => l.endAlong > along + 1);
   if (leg < 0) leg = Math.max(0, route.legs.length - 1);
   const legEnd = route.legs[leg]?.endAlong ?? route.length;
@@ -397,7 +404,9 @@ export function dueAnnouncement(route: NavRoute, progress: Progress, speedMps: n
   const gap = step.along - prevAlong;
   const d = progress.toStep;
   const next = route.steps[i + 1];
-  const then = next && next.along - step.along < 150 && next.kind !== 'arrive' ? `, then ${spokenAfter(next.text)}` : '';
+  // "Then…" for a turn that follows closely, but never about another roundabout, and never from a roundabout:
+  // naming the next one while you are at this one is what made the voice seem a roundabout ahead.
+  const then = next && next.along - step.along < 150 && next.kind !== 'arrive' && next.kind !== 'roundabout' && step.kind !== 'roundabout' ? `, then ${spokenAfter(next.text)}` : '';
   const key = (band: Band) => `${routeKey}:${i}:${band}`;
 
   if (d <= nowDistance(speedMps)) {

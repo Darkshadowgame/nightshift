@@ -64,6 +64,8 @@ function Gate() {
               ),
             }
           : {}),
+        // The app is portrait; only the driving view turns (app.json allows both, each screen says which).
+        orientation: 'portrait',
         headerBackTitle: 'Back',
         headerStyle: { backgroundColor: COLOR.surface.bg },
         headerTintColor: COLOR.text.primary,
@@ -137,7 +139,7 @@ function Gate() {
         <Stack.Screen name="member/[id]" options={{ title: title('Member moderation') }} />
         <Stack.Screen name="moderation-team" options={{ title: title('Team') }} />
         <Stack.Screen name="moderation-log" options={{ title: title('Audit log') }} />
-        <Stack.Screen name="drive" options={{ headerShown: false, presentation: 'fullScreenModal', gestureEnabled: false }} />
+        <Stack.Screen name="drive" options={{ headerShown: false, presentation: 'fullScreenModal', gestureEnabled: false, orientation: 'all' }} />
         <Stack.Screen name="credits" options={{ title: title(T.credits) }} />
         <Stack.Screen name="drive-log" options={{ title: title(T.driveLog) }} />
         <Stack.Screen name="passport" options={{ title: title(T.passport) }} />
