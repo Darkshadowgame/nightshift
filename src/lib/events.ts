@@ -320,7 +320,7 @@ export function canChangePlan(event: NightEvent, now: Date): Permission {
 /** Can this stop be moved? Stops the meet has left, or with people checked in, are fixed. */
 export function canMoveStop(event: NightEvent, stopIndex: number): Permission {
   const stop = event.stops[stopIndex];
-  if (!stop) return { ok: false, reason: 'That meet point no longer exists.' };
+  if (!stop) return { ok: false, reason: "That meet point doesn't exist any more." };
   if (stopIndex < event.currentStop) return { ok: false, reason: 'The meet has already left this meet point.' };
   if (stopHasCheckIns(event, stop.id)) return { ok: false, reason: 'People have checked in here, so it can’t be moved.' };
   return { ok: true };
@@ -329,7 +329,7 @@ export function canMoveStop(event: NightEvent, stopIndex: number): Permission {
 /** Only stops the meet hasn't reached yet can be removed. */
 export function canRemoveStop(event: NightEvent, stopIndex: number): Permission {
   const stop = event.stops[stopIndex];
-  if (!stop) return { ok: false, reason: 'That meet point no longer exists.' };
+  if (!stop) return { ok: false, reason: "That meet point doesn't exist any more." };
   if (stopIndex <= event.currentStop) return { ok: false, reason: 'You can only remove meet points the meet hasn’t reached. Move this one instead.' };
   return { ok: true };
 }
@@ -370,7 +370,7 @@ export function applyPlanChange(
     text = `Added ${name} as meet point ${stops.length}.`;
   } else {
     const index = stops.findIndex((s) => s.id === change.stopId);
-    if (index < 0) throw new Error('That meet point no longer exists.');
+    if (index < 0) throw new Error("That meet point doesn't exist any more.");
     const stop = stops[index];
     if (change.kind === 'rename') {
       const name = change.name.trim();

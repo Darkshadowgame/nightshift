@@ -14,7 +14,7 @@ export default function EditEvent() {
   const now = useNow();
   const event = events.find((e) => e.id === id);
   const allowed = !event
-    ? { ok: false as const, reason: 'This meet no longer exists.' }
+    ? { ok: false as const, reason: "This meet doesn't exist any more." }
     : !isHost(event, me, crews)
       ? { ok: false as const, reason: 'Only hosts can edit this meet.' }
       : canEditEvent(event, now);

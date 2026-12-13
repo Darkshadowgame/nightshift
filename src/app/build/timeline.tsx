@@ -35,7 +35,7 @@ export default function BuildTimeline() {
   const now = useNow();
   const sharer = useShareLink('build');
   const b = builds.find((x) => x.id === id);
-  if (!b) return <NotFoundState what="Build" message="This build no longer exists." />;
+  if (!b) return <NotFoundState what="Build" message="This build doesn't exist any more." />;
   const mine = b.ownerId === me;
   const entries = timeline(b, logOf(log, b.id), now);
 

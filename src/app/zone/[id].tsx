@@ -17,7 +17,7 @@ export default function ZoneScreen() {
       {zone ? (
         <ZoneCard zone={zone} />
       ) : (
-        <EmptyState glyph="area" title="Meet ban not found" body="This area is no longer listed." action={{ label: "See tonight's meets", onPress: () => router.replace('/') }} />
+        <EmptyState glyph="area" title="Meet ban not found" body="This area isn't listed any more." action={{ label: "See tonight's meets", onPress: () => router.replace('/') }} />
       )}
     </ScrollView>
   );

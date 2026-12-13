@@ -349,7 +349,7 @@ export default function ChatScreen() {
         ) : (
           <DsText v="secondary" style={{ textAlign: 'center' }}>
             {conv.kind === 'direct'
-              ? "You're no longer connected, so you can't send messages here. Connect again to carry on."
+              ? "You're not connected any more, so you can't send messages here. Connect again to carry on."
               : "You're not in this group any more."}
           </DsText>
         )}

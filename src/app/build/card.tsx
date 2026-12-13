@@ -28,7 +28,7 @@ export default function SpecCardScreen() {
   const sharer = useShareLink('build');
   const b = builds.find((x) => x.id === id);
   const pic = useBuildPicture(b ?? { photos: [], make: '', model: '', kind: 'car' });
-  if (!b) return <NotFoundState what="Build" message="This build no longer exists." />;
+  if (!b) return <NotFoundState what="Build" message="This build doesn't exist any more." />;
   const card = specCard(b);
   const photo = pic?.ref;
 
