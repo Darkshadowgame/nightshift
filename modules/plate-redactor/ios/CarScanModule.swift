@@ -40,12 +40,12 @@ public class CarScanModule: Module {
       }
     }
 
-    AsyncFunction("build") { (folder: String, promise: Promise) in
+    AsyncFunction("build") { (folder: String, id: String, promise: Promise) in
       DispatchQueue.global(qos: .userInitiated).async {
         if #available(iOS 17.0, *) {
           Task {
             do {
-              let result = try await CarScanCore.build(folder: folder) { [weak self] fraction in
+              let result = try await CarScanCore.build(folder: folder, id: id) { [weak self] fraction in
                 self?.sendEvent("onProgress", ["stage": fraction.stage, "fraction": fraction.value])
               }
               promise.resolve(result)
@@ -59,18 +59,25 @@ public class CarScanModule: Module {
       }
     }
 
-    AsyncFunction("snapshot") { (yaw: Double, pitch: Double, size: Int, promise: Promise) in
+    AsyncFunction("snapshot") { (id: String, yaw: Double, pitch: Double, size: Int, promise: Promise) in
       DispatchQueue.main.async {
         do {
-          promise.resolve(try CarScanCore.snapshotSaved(yaw: yaw, pitch: pitch, size: size))
+          promise.resolve(try CarScanCore.snapshotSaved(id: id, yaw: yaw, pitch: pitch, size: size))
         } catch {
           promise.reject("ERR_SCAN_SNAPSHOT", error.localizedDescription)
         }
       }
     }
 
-    Function("deleteModel") { () -> Void in
-      try? FileManager.default.removeItem(at: CarScanCore.modelURL)
+    Function("deleteModel") { (id: String) -> Void in
+      let url = CarScanCore.modelURL(id: id)
+      // A scan is the only file in its folder (the first scan lives in car-scan/ itself and is just the model).
+      try? FileManager.default.removeItem(at: id == CarScanCore.legacyId ? url : url.deletingLastPathComponent())
+    }
+
+    Function("modelPath") { (id: String) -> String? in
+      let url = CarScanCore.modelURL(id: id, create: false)
+      return FileManager.default.fileExists(atPath: url.path) ? url.absoluteString : nil
     }
 
     View(CarModelView.self) {
@@ -106,9 +113,16 @@ struct ScanProgress {
 }
 
 enum CarScanCore {
-  static var modelURL: URL {
-    let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("car-scan", isDirectory: true)
-    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+  /// The first version kept one scan at car-scan/car.usdz. It keeps that id so nothing is lost.
+  static let legacyId = "legacy"
+
+  /// Each saved vehicle is car-scan/<id>/car.usdz.
+  static func modelURL(id: String, create: Bool = true) -> URL {
+    let root = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("car-scan", isDirectory: true)
+    if id == legacyId { return root.appendingPathComponent("car.usdz") }
+    let safe = id.filter { $0.isLetter || $0.isNumber || $0 == "-" }
+    let dir = root.appendingPathComponent(safe.isEmpty ? "scan" : safe, isDirectory: true)
+    if create { try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true) }
     return dir.appendingPathComponent("car.usdz")
   }
 
@@ -153,7 +167,7 @@ enum CarScanCore {
   // MARK: Build
 
   @available(iOS 17.0, *)
-  static func build(folder: String, progress: @escaping (ScanProgress) -> Void) async throws -> [String: Any] {
+  static func build(folder: String, id: String, progress: @escaping (ScanProgress) -> Void) async throws -> [String: Any] {
     let dir = URL(fileURLWithPath: folder, isDirectory: true)
     defer { try? FileManager.default.removeItem(at: dir) }
     let names = (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []
@@ -168,41 +182,49 @@ enum CarScanCore {
     }
 
     // 2. Build the model on the phone from the blurred photos.
-    let out = modelURL
+    let out = modelURL(id: id)
     try? FileManager.default.removeItem(at: out)
     let session = try PhotogrammetrySession(input: dir, configuration: PhotogrammetrySession.Configuration())
     try session.process(requests: [.modelFile(url: out, detail: .reduced)])
+    var done = false
     for try await output in session.outputs {
       switch output {
       case .requestProgress(_, let fraction):
-        progress(ScanProgress(stage: "model", value: fraction))
+        progress(ScanProgress(stage: "model", value: min(fraction, 0.99)))
       case .requestError(_, let error):
         throw CarScanError.failed(error.localizedDescription)
-      case .processingComplete:
-        break
+      case .requestComplete, .processingComplete:
+        // The model file is written at requestComplete. Do not wait for the stream to close: it can
+        // stay open and left the screen sitting at 100%.
+        done = true
+      case .processingCancelled:
+        throw CarScanError.failed("The model build was cancelled.")
       default:
         continue
       }
+      if done { break }
     }
+    session.cancel()
     guard FileManager.default.fileExists(atPath: out.path) else { throw CarScanError.noModel }
 
     // 3. Check the finished model from four sides. A plate that is still readable means it is not kept.
     progress(ScanProgress(stage: "check", value: 0))
-    let seen = try await MainActor.run { () -> Bool in
-      var any = false
-      for yaw in [0.0, 90.0, 180.0, 270.0] {
+    var seen = false
+    for (i, yaw) in [0.0, 90.0, 180.0, 270.0].enumerated() {
+      let found = try await MainActor.run { () -> Bool in
         let png = try snapshot(url: out, yaw: yaw, pitch: 8, size: 1400)
-        let found = try PlateRedactorCore.detect(uri: png.absoluteString)
-        try? FileManager.default.removeItem(at: png)
-        if let boxes = found["boxes"] as? [[String: Double]], !boxes.isEmpty { any = true }
+        defer { try? FileManager.default.removeItem(at: png) }
+        let result = try PlateRedactorCore.detect(uri: png.absoluteString)
+        if let boxes = result["boxes"] as? [[String: Double]], !boxes.isEmpty { return true }
+        return false
       }
-      return any
+      if found { seen = true }
+      progress(ScanProgress(stage: "check", value: Double(i + 1) / 4.0))
     }
     if seen {
       try? FileManager.default.removeItem(at: out)
       throw CarScanError.plateStillVisible
     }
-    progress(ScanProgress(stage: "check", value: 1))
     return ["uri": out.absoluteString, "framesWithPlates": blurred, "frames": frames.count]
   }
 
@@ -300,8 +322,8 @@ enum CarScanCore {
   }
 
   /// Snapshot of the saved model. The caller (JS) checks it for plates again before using it.
-  static func snapshotSaved(yaw: Double, pitch: Double, size: Int) throws -> [String: Any] {
-    let out = try snapshot(url: modelURL, yaw: yaw, pitch: pitch, size: max(256, min(size, 2048)))
+  static func snapshotSaved(id: String, yaw: Double, pitch: Double, size: Int) throws -> [String: Any] {
+    let out = try snapshot(url: modelURL(id: id, create: false), yaw: yaw, pitch: pitch, size: max(256, min(size, 2048)))
     return ["uri": out.absoluteString]
   }
 }
@@ -395,8 +417,10 @@ struct CaptureScreen: View {
   private var hint: String {
     switch session.state {
     case .ready: return "Stand about 2 metres from the car with all of it in the frame. Number plates are blurred on your phone before the model is built."
-    case .detecting: return "Move the box so it fits the whole car, then tap Start capture."
-    case .capturing: return "Walk slowly all the way round. Keep the car in view, then tap Finish."
+    case .detecting: return "Aim at the middle of the car from about 3 metres, so the box sits on the car. If it is on the wrong thing, tap Reset box. Drag the box edges until it covers the whole car, then tap Start capture."
+    case .capturing:
+      if session.userCompletedScanPass { return "Lap complete. Tap Another lap to scan again from higher or lower so the roof and sills fill in, or tap Finish." }
+      return "Walk slowly all the way round, keeping the whole car in view. Dots fill in where the car has been seen. Go round again at a different height if parts stay empty."
     case .finishing: return "Finishing."
     default: return "One moment."
     }
@@ -407,9 +431,17 @@ struct CaptureScreen: View {
     case .ready:
       Button("Continue") { _ = session.startDetecting() }.buttonStyle(.borderedProminent)
     case .detecting:
-      Button("Start capture") { session.startCapturing() }.buttonStyle(.borderedProminent)
+      HStack(spacing: 12) {
+        Button("Reset box") { session.resetDetection() }.buttonStyle(.bordered)
+        Button("Start capture") { session.startCapturing() }.buttonStyle(.borderedProminent)
+      }
     case .capturing:
-      Button("Finish") { session.finish() }.buttonStyle(.borderedProminent)
+      HStack(spacing: 12) {
+        if session.userCompletedScanPass {
+          Button("Another lap") { session.beginNewScanPass() }.buttonStyle(.bordered)
+        }
+        Button("Finish") { session.finish() }.buttonStyle(.borderedProminent)
+      }
     default:
       EmptyView()
     }
