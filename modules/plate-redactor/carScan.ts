@@ -6,9 +6,9 @@ import type { ViewProps } from 'react-native';
 interface Native {
   isSupported(): boolean;
   capture(): Promise<{ folder: string }>;
-  build(folder: string): Promise<{ uri: string; frames: number; framesWithPlates: number }>;
-  snapshot(yaw: number, pitch: number, size: number): Promise<{ uri: string }>;
-  deleteModel(): void;
+  build(folder: string, id: string): Promise<{ uri: string; frames: number; framesWithPlates: number }>;
+  snapshot(id: string, yaw: number, pitch: number, size: number): Promise<{ uri: string }>;
+  deleteModel(id: string): void;
   addListener(name: 'onProgress', cb: (e: { stage: 'plates' | 'model' | 'check'; fraction: number }) => void): { remove(): void };
 }
 
@@ -32,25 +32,25 @@ export async function captureCar(): Promise<string | null> {
   return (await native.capture()).folder;
 }
 
-/** Blur plates in the photos, build the model, check it for plates. Throws if a plate can still be read. */
-export async function buildCarModel(folder: string, onProgress?: (stage: ScanStage, fraction: number) => void): Promise<string | null> {
+/** Blur plates in the photos, build the model for scan `id`, check it for plates. Throws if a plate can still be read. */
+export async function buildCarModel(folder: string, id: string, onProgress?: (stage: ScanStage, fraction: number) => void): Promise<string | null> {
   if (!native) return null;
   const sub = onProgress ? native.addListener('onProgress', (e) => onProgress(e.stage, e.fraction)) : null;
   try {
-    return (await native.build(folder)).uri;
+    return (await native.build(folder, id)).uri;
   } finally {
     sub?.remove();
   }
 }
 
-/** A transparent PNG of the saved model from `yaw` degrees round and `pitch` degrees above. */
-export async function carSnapshot(yaw: number, pitch: number, size = 1024): Promise<string | null> {
+/** A transparent PNG of saved scan `id` from `yaw` degrees round and `pitch` degrees above. */
+export async function carSnapshot(id: string, yaw: number, pitch: number, size = 1024): Promise<string | null> {
   if (!native) return null;
-  return (await native.snapshot(yaw, pitch, size)).uri;
+  return (await native.snapshot(id, yaw, pitch, size)).uri;
 }
 
-export function deleteCarModel(): void {
-  native?.deleteModel();
+export function deleteCarModel(id: string): void {
+  native?.deleteModel(id);
 }
 
 export function isCancelled(e: unknown): boolean {
