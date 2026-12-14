@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { File, Paths } from 'expo-file-system';
 import { Platform } from 'react-native';
 import { carSnapshot, deleteCarModel } from '../../modules/plate-redactor/carScan';
+import { appNowMs } from './appClock';
 import { findPlates, keep } from './photos';
 import { isStoredName } from './photoRefs';
 
@@ -24,7 +25,7 @@ export interface CarScanEntry {
   createdAt: number;
 }
 
-export function newScanId(now = Date.now(), random: () => number = Math.random): string {
+export function newScanId(now = appNowMs(), random: () => number = Math.random): string {
   return `s${now.toString(36)}${Math.floor(random() * 36 ** 4).toString(36).padStart(4, '0')}`;
 }
 
@@ -35,7 +36,7 @@ export function modelUri(id: string): string | null {
 }
 
 /** Entries whose model file is gone are dropped; a scan made before the list existed is adopted. */
-export function reconcile(saved: CarScanEntry[], hasFile: (id: string) => boolean, legacyFront = 0, now = Date.now()): CarScanEntry[] {
+export function reconcile(saved: CarScanEntry[], hasFile: (id: string) => boolean, legacyFront = 0, now = appNowMs()): CarScanEntry[] {
   const list = saved.filter((e) => hasFile(e.id));
   if (!list.some((e) => e.id === LEGACY_ID) && !saved.some((e) => e.id === LEGACY_ID) && hasFile(LEGACY_ID)) {
     list.unshift({ id: LEGACY_ID, name: 'My car', front: legacyFront, createdAt: now });

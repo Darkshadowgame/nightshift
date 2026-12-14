@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, ScrollView, View } from 'react-native';
 import { buildCarModel, captureCar, CarModelView, carScanAvailable, isCancelled, type ScanStage } from '../../modules/plate-redactor/carScan';
-import { Button, Card, Chip, DsText, PAGE_WITH_BAR } from '../components/ds';
+import { Button, Card, ChoiceGroup, DsText, PAGE_WITH_BAR } from '../components/ds';
 import { defaultName, listScans, modelIcon, modelUri, newScanId, removeModel, saveScans, type CarScanEntry } from '../lib/carScan';
+import { appNowMs } from '../lib/appClock';
 import { navIconOf } from '../lib/driveView';
 import { useStore } from '../lib/store';
 import { COLOR, SPACING } from '../theme';
@@ -58,7 +59,7 @@ export default function CarScan() {
         setBusy(STAGE_TEXT.plates);
         await buildCarModel(folder, id, (stage, fraction) => setBusy(`${STAGE_TEXT[stage]} (${Math.round(fraction * 100)}%)`));
         if (!modelUri(id)) throw new Error("The scan didn't finish. Try again in good light.");
-        const next = replace ? scans : [...scans, { id, name: defaultName(scans), front: 0, createdAt: Date.now() }];
+        const next = replace ? scans : [...scans, { id, name: defaultName(scans), front: 0, createdAt: appNowMs() }];
         update(next);
         setSelected(id);
       } catch (e) {
@@ -129,11 +130,7 @@ export default function CarScan() {
         ) : (
           <>
             {scans.length > 1 ? (
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.sm }}>
-                {scans.map((s) => (
-                  <Chip key={s.id} label={s.name} raw on={s.id === selected} role="radio" onPress={() => setSelected(s.id)} />
-                ))}
-              </View>
+              <ChoiceGroup label="Vehicle" options={scans.map((s) => ({ key: s.id, label: s.name }))} value={selected} onChange={setSelected} />
             ) : null}
             {current && uri && CarModelView ? (
               <>

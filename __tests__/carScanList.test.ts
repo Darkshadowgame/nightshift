@@ -1,3 +1,4 @@
+jest.mock('@react-native-async-storage/async-storage', () => require('@react-native-async-storage/async-storage/jest/async-storage-mock'));
 import { defaultName, newScanId, reconcile, iconAngle, LEGACY_ID, type CarScanEntry } from '../src/lib/carScan';
 
 const e = (id: string, name = id): CarScanEntry => ({ id, name, front: 0, createdAt: 1 });
