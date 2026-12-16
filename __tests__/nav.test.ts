@@ -331,3 +331,32 @@ describe('speed cameras and average-speed zones', () => {
     expect(zoneAverageMph(run, 4300, 50_000)).toBe(45);
   });
 });
+
+describe('placeTurns: turns sit on their bend', () => {
+  // 3 km north in 500 m strides (a sparse straight road), then east for 1 km. The bend is at index 6.
+  const pts: number[] = [];
+  const at = (n: number, e: number) => pts.push(52.6 + n * 0.0045, -1.7 + e * 0.0000147 * 1);
+  for (let i = 0; i <= 6; i++) at(i, 0);
+  for (let i = 1; i <= 6; i++) at(6, i * 10);
+  const mk = (stepIndex: number, text = 'Turn right onto Mill Lane') =>
+    buildRoute({
+      coords: pts,
+      distance: 4000,
+      time: 300,
+      steps: [
+        { text: '', distance: 0, lat: 52.6, lng: -1.7, index: 0, leg: 0 },
+        { text, distance: 1000, lat: 52.6, lng: -1.7, index: stepIndex, leg: 0 },
+        { text: 'Arrive at the destination', distance: 0, lat: 52.6, lng: -1.7, index: 12, leg: 0 },
+      ],
+      legs: [{ endIndex: 12, distance: 4000, time: 300 }],
+    });
+
+  it('moves a turn placed a stretch early onto its bend', () => {
+    const r = mk(3);
+    expect(r.steps.find((s) => s.kind === 'right')!.index).toBe(6);
+  });
+  it('leaves a turn already on its bend, and does not take a bend the wrong way', () => {
+    expect(mk(6).steps.find((s) => s.kind === 'right')!.index).toBe(6);
+    expect(mk(3, 'Turn left onto Mill Lane').steps.find((s) => s.kind === 'left')!.index).toBe(3);
+  });
+});

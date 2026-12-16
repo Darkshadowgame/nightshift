@@ -188,6 +188,58 @@ export interface NavRoute {
   legs: NavLeg[];
 }
 
+/** Signed change of heading at vertex k, in degrees: positive turns right, negative left. Looks about 20 m either side. */
+export function turnAt(coords: LatLng[], cum: number[], k: number): number {
+  if (k <= 0 || k >= coords.length - 1) return 0;
+  let j = k - 1;
+  while (j > 0 && cum[k] - cum[j] < 20) j--;
+  let m = k + 1;
+  while (m < coords.length - 1 && cum[m] - cum[k] < 20) m++;
+  const d = bearing(coords[k], coords[m]) - bearing(coords[j], coords[k]);
+  return ((((d + 180) % 360) + 360) % 360) - 180;
+}
+
+/** How sharp a bend must be (degrees) to count as the turn an instruction names. */
+const TURN_MIN_DEG: Partial<Record<Manoeuvre, number>> = {
+  left: 35, right: 35, sharpLeft: 35, sharpRight: 35, uturn: 90, roundabout: 20,
+};
+
+/**
+ * Checks where each turn really is on the drawn line. A step is placed at the first point of the
+ * stretch Apple gives for it, but that point can sit a stretch before the junction (on a straight
+ * road the line has few points, so that can be hundreds of metres), or the instruction can belong
+ * to the junction at the end of the stretch. Either way the screen and voice run ahead of the car.
+ * A left or right turn whose placed point is not a bend that way moves on to the first bend that
+ * is, before the next step; a roundabout to the first bend of any kind. A step already on its
+ * bend, and every other kind of step, stays where it is.
+ */
+export function placeTurns(coords: LatLng[], cum: number[], steps: { kind: Manoeuvre; index: number }[]): number[] {
+  const placed = steps.map((s) => s.index);
+  for (let n = 0; n < steps.length; n++) {
+    const s = steps[n];
+    const min = TURN_MIN_DEG[s.kind];
+    if (min === undefined) continue;
+    const fits = (k: number) => {
+      const t = turnAt(coords, cum, k);
+      if (s.kind === 'roundabout') return Math.abs(t) >= min;
+      if (s.kind === 'uturn') return Math.abs(t) >= min;
+      return (s.kind === 'left' || s.kind === 'sharpLeft' ? -t : t) >= min;
+    };
+    // A bend within a few points of the placed one counts as being on it.
+    let onIt = false;
+    for (let k = Math.max(1, s.index - 1); k <= Math.min(coords.length - 2, s.index + 1); k++) if (fits(k)) onIt = true;
+    if (onIt) continue;
+    const limit = n + 1 < steps.length ? Math.min(steps[n + 1].index, coords.length - 2) : coords.length - 2;
+    for (let k = s.index + 2; k <= limit; k++) {
+      if (fits(k)) {
+        placed[n] = k;
+        break;
+      }
+    }
+  }
+  return placed;
+}
+
 /**
  * Turns Apple's answer into a route the engine can follow. `legNames` names
  * where each leg ends, so "Arrive at the destination" becomes "Arrive at
@@ -224,6 +276,14 @@ export function buildRoute(raw: RawRouteLike, legNames: string[] = []): NavRoute
       return { text, kind, at: { lat: s.lat, lng: s.lng }, index, along: cum[index] ?? 0, leg: s.leg };
     })
     .sort((a, b) => a.along - b.along);
+
+  const placed = placeTurns(coords, cum, steps);
+  steps.forEach((s, n) => {
+    if (placed[n] === s.index) return;
+    s.index = placed[n];
+    s.along = cum[s.index] ?? s.along;
+    s.at = coords[s.index] ?? s.at;
+  });
 
   return { coords, cum, length, time: raw.time, steps, legs };
 }
