@@ -182,10 +182,13 @@ enum CarScanCore {
     }
 
     // 2. Build the model on the phone from the blurred photos.
+    // Build into a hidden file and swap it in only after the check passes, so a failed re-scan keeps the previous model.
     let out = modelURL(id: id)
-    try? FileManager.default.removeItem(at: out)
+    let building = out.deletingLastPathComponent().appendingPathComponent(".building-" + out.lastPathComponent)
+    try? FileManager.default.removeItem(at: building)
+    defer { try? FileManager.default.removeItem(at: building) }
     let session = try PhotogrammetrySession(input: dir, configuration: PhotogrammetrySession.Configuration())
-    try session.process(requests: [.modelFile(url: out, detail: .reduced)])
+    try session.process(requests: [.modelFile(url: building, detail: .reduced)])
     var done = false
     for try await output in session.outputs {
       switch output {
@@ -205,14 +208,14 @@ enum CarScanCore {
       if done { break }
     }
     session.cancel()
-    guard FileManager.default.fileExists(atPath: out.path) else { throw CarScanError.noModel }
+    guard FileManager.default.fileExists(atPath: building.path) else { throw CarScanError.noModel }
 
     // 3. Check the finished model from four sides. A plate that is still readable means it is not kept.
     progress(ScanProgress(stage: "check", value: 0))
     var seen = false
     for (i, yaw) in [0.0, 90.0, 180.0, 270.0].enumerated() {
       let found = try await MainActor.run { () -> Bool in
-        let png = try snapshot(url: out, yaw: yaw, pitch: 8, size: 1400)
+        let png = try snapshot(url: building, yaw: yaw, pitch: 8, size: 1400)
         defer { try? FileManager.default.removeItem(at: png) }
         let result = try PlateRedactorCore.detect(uri: png.absoluteString)
         if let boxes = result["boxes"] as? [[String: Double]], !boxes.isEmpty { return true }
@@ -222,8 +225,12 @@ enum CarScanCore {
       progress(ScanProgress(stage: "check", value: Double(i + 1) / 4.0))
     }
     if seen {
-      try? FileManager.default.removeItem(at: out)
       throw CarScanError.plateStillVisible
+    }
+    if FileManager.default.fileExists(atPath: out.path) {
+      _ = try FileManager.default.replaceItemAt(out, withItemAt: building)
+    } else {
+      try FileManager.default.moveItem(at: building, to: out)
     }
     return ["uri": out.absoluteString, "framesWithPlates": blurred, "frames": frames.count]
   }
