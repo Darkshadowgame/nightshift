@@ -142,14 +142,16 @@ export function manoeuvreOf(text: string): Manoeuvre {
   if (/destination|arrive/.test(t)) return 'arrive';
   if (/u-?turn/.test(t)) return 'uturn';
   if (/roundabout|rotary|traffic circle/.test(t)) return 'roundabout';
-  if (/sharp left/.test(t)) return 'sharpLeft';
-  if (/sharp right/.test(t)) return 'sharpRight';
-  if (/keep left/.test(t)) return 'keepLeft';
-  if (/keep right/.test(t)) return 'keepRight';
-  if (/(slight|bear) left|exit on the left|left exit/.test(t)) return 'slightLeft';
-  if (/(slight|bear) right|exit on the right|right exit/.test(t)) return 'slightRight';
-  if (/\bleft\b/.test(t)) return 'left';
-  if (/\bright\b/.test(t)) return 'right';
+  // The direction is what comes before the road's name, so "Turn right onto Left Lane" is a right turn.
+  const d = t.split(/ onto /)[0];
+  if (/sharp left/.test(d)) return 'sharpLeft';
+  if (/sharp right/.test(d)) return 'sharpRight';
+  if (/keep left/.test(d)) return 'keepLeft';
+  if (/keep right/.test(d)) return 'keepRight';
+  if (/(slight|bear) left|exit on the left|left exit/.test(d)) return 'slightLeft';
+  if (/(slight|bear) right|exit on the right|right exit/.test(d)) return 'slightRight';
+  if (/\bleft\b/.test(d)) return 'left';
+  if (/\bright\b/.test(d)) return 'right';
   return 'straight';
 }
 

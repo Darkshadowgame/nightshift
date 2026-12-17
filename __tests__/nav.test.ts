@@ -360,3 +360,20 @@ describe('placeTurns: turns sit on their bend', () => {
     expect(mk(3, 'Turn left onto Mill Lane').steps.find((s) => s.kind === 'left')!.index).toBe(3);
   });
 });
+
+describe('manoeuvreOf: the road name does not set the direction', () => {
+  test.each([
+    ['Turn right onto Left Lane', 'right'],
+    ['Turn left onto Right Street', 'left'],
+    ['Turn right onto Sharp Left Road', 'right'],
+    ['Turn left onto Keep Right Way', 'left'],
+    ['Turn left onto Mill Lane', 'left'],
+    ['Turn sharp right onto Sharp Left Road', 'sharpRight'],
+    ['Take the exit on the left onto Right Road', 'slightLeft'],
+    ['Continue onto Left Lane', 'straight'],
+    ['Take the second exit on the left at the roundabout', 'roundabout'],
+    ['Arrive at the destination, on your right', 'arrive'],
+  ])('%s is %s', (text, kind) => {
+    expect(manoeuvreOf(text)).toBe(kind);
+  });
+});
