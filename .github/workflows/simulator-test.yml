@@ -29,7 +29,6 @@ jobs:
     env:
       EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
       EAS_NO_VCS: "1"
-      EVIDENCE: ${{ runner.temp }}/evidence
     steps:
       - uses: actions/checkout@v7
 
@@ -42,7 +41,8 @@ jobs:
 
       - name: Check Expo Simulators access
         run: |
-          mkdir -p "$EVIDENCE"
+          echo "EVIDENCE=$RUNNER_TEMP/evidence" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/evidence"
           if [ -z "$EXPO_TOKEN" ]; then echo "::error::No EXPO_TOKEN secret. Stopping."; exit 1; fi
           if npx --yes eas-cli@latest simulator:availability --json | tee "$RUNNER_TEMP/avail.txt" | grep -q '"available": *true'; then
             echo "Expo Simulators is available."
