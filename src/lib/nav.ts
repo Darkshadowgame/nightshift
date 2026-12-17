@@ -229,7 +229,8 @@ export function placeTurns(coords: LatLng[], cum: number[], steps: { kind: Manoe
     let onIt = false;
     for (let k = Math.max(1, s.index - 1); k <= Math.min(coords.length - 2, s.index + 1); k++) if (fits(k)) onIt = true;
     if (onIt) continue;
-    const limit = n + 1 < steps.length ? Math.min(steps[n + 1].index, coords.length - 2) : coords.length - 2;
+    // Stop short of the next step's point, so two turns can never land on the same bend.
+    const limit = n + 1 < steps.length ? Math.min(steps[n + 1].index - 1, coords.length - 2) : coords.length - 2;
     for (let k = s.index + 2; k <= limit; k++) {
       if (fits(k)) {
         placed[n] = k;
