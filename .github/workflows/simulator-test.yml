@@ -7,6 +7,9 @@ name: Simulator test
 
 on:
   workflow_dispatch:
+  # Temporary: runs on pushes to this branch until the workflow is on the default branch.
+  push:
+    branches: [claude/project-thread-xa9ki7]
 
 permissions:
   contents: read
