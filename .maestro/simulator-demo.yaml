@@ -1,0 +1,11 @@
+appId: app.nightshift.ios
+---
+- launchApp:
+    clearState: true
+    permissions:
+      location: always
+- takeScreenshot: 01-launch
+- tapOn: "Try the demo.*"
+- waitForAnimationToEnd:
+    timeout: 15000
+- takeScreenshot: 02-demo

@@ -1,0 +1,115 @@
+# Free simulator check for Slipstream: builds an unsigned iOS Simulator app on a GitHub
+# macOS runner (free for this public repository), boots an iPhone simulator, runs the
+# demo flow with Maestro, replays a simulated GPS route, and uploads screenshots and the
+# app log as an artifact. Runs by hand: Actions > Simulator test > Run workflow.
+
+name: Simulator test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: simulator-test-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  simulator:
+    name: Simulator demo and GPS route
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Check Xcode
+        run: xcodebuild -version
+
+      - run: npm ci
+
+      - name: Generate native iOS project
+        run: npx expo prebuild --platform ios --clean --no-install
+
+      - name: Install CocoaPods
+        working-directory: ios
+        run: pod install
+
+      - name: Build simulator app (Release, unsigned)
+        run: |
+          WORKSPACE=$(find ios -maxdepth 1 -name '*.xcworkspace' | head -n 1)
+          SCHEME=$(xcodebuild -list -workspace "$WORKSPACE" -json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).workspace.schemes[0]))')
+          xcodebuild -workspace "$WORKSPACE" -scheme "$SCHEME" -configuration Release \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO build > "$RUNNER_TEMP/xcodebuild.log" 2>&1 \
+            || { tail -60 "$RUNNER_TEMP/xcodebuild.log"; exit 1; }
+          APP=$(find "$RUNNER_TEMP/dd/Build/Products/Release-iphonesimulator" -maxdepth 1 -name '*.app' | head -n 1)
+          test -n "$APP" || { echo "::error::No .app built."; exit 1; }
+          echo "APP=$APP" >> "$GITHUB_ENV"
+          echo "EVIDENCE=$RUNNER_TEMP/evidence" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/evidence"
+
+      - name: Boot iPhone simulator and install the app
+        run: |
+          UDID=$(xcrun simctl list devices available | grep -m 1 "iPhone 1" | grep -oE '[0-9A-F-]{36}')
+          test -n "$UDID" || { echo "::error::No iPhone simulator found."; exit 1; }
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          BUNDLE=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")
+          PROC=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$APP/Info.plist")
+          xcrun simctl install "$UDID" "$APP"
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          echo "BUNDLE=$BUNDLE" >> "$GITHUB_ENV"
+          echo "PROC=$PROC" >> "$GITHUB_ENV"
+
+      - name: Start app log capture
+        run: |
+          xcrun simctl spawn "$UDID" log stream --style compact \
+            --predicate "process == \"$PROC\"" > "$EVIDENCE/app.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/logpid"
+
+      - name: Install Maestro
+        run: |
+          curl -fsSL "https://get.maestro.mobile.dev" | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+
+      - name: Run demo flow
+        working-directory: ${{ env.EVIDENCE }}
+        run: |
+          export PATH="$HOME/.maestro/bin:$PATH"
+          maestro test "$GITHUB_WORKSPACE/.maestro/simulator-demo.yaml" --device "$UDID" \
+            || { echo "Demo flow failed; screenshots so far are kept."; exit 1; }
+
+      - name: Replay simulated GPS route
+        run: |
+          # Straight run north across London, 40 points, 3 seconds apart.
+          awk 'BEGIN { for (i = 0; i < 40; i++) printf "%.6f %.6f\n", 51.5074 + (51.5300-51.5074)*i/39, -0.1278 + (-0.1000+0.1278)*i/39 }' > "$RUNNER_TEMP/route.txt"
+          while read -r LAT LON; do
+            xcrun simctl location "$UDID" set "$LAT,$LON"
+            sleep 3
+          done < "$RUNNER_TEMP/route.txt"
+          xcrun simctl io "$UDID" screenshot "$EVIDENCE/03-after-route.png"
+
+      - name: Stop log capture and shut down
+        if: always()
+        run: |
+          kill "$(cat "$RUNNER_TEMP/logpid")" 2>/dev/null || true
+          xcrun simctl shutdown "$UDID" 2>/dev/null || true
+
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: simulator-evidence
+          path: ${{ runner.temp }}/evidence
+          if-no-files-found: warn
+          retention-days: 14
