@@ -1,0 +1,101 @@
+# Slipstream on Expo Simulators: builds an iOS Simulator app on EAS, starts a cloud simulator,
+# runs the demo, replays a simulated GPS route, saves screenshots, and stops the session.
+# Uses the EXPO_TOKEN secret. Stops if the account has no Expo Simulators access, so no usage is charged.
+# Runs by hand (Actions > Simulator test > Run workflow) or on pushes to this branch.
+
+name: Simulator test
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/project-thread-xa9ki7]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: simulator-test-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  simulator:
+    name: Expo Simulators demo and GPS route
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      EAS_NO_VCS: "1"
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+
+      - run: npm ci
+
+      - name: Check Expo Simulators access
+        run: |
+          echo "EVIDENCE=$RUNNER_TEMP/evidence" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/evidence"
+          if [ -z "$EXPO_TOKEN" ]; then echo "::error::No EXPO_TOKEN secret. Stopping."; exit 1; fi
+          if npx --yes eas-cli@latest simulator:availability --json | tee "$RUNNER_TEMP/avail.txt" | grep -q '"available": *true'; then
+            echo "Expo Simulators is available."
+          else
+            echo "::error::Expo Simulators is not available on this account (free allowance used or plan lacks access). Stopping without starting a session."
+            cat "$RUNNER_TEMP/avail.txt"
+            exit 1
+          fi
+
+      - name: Build simulator app on EAS
+        run: |
+          npx --yes eas-cli@latest build --platform ios --profile simulator --non-interactive --json > "$RUNNER_TEMP/build.json"
+          BUILD_ID=$(node -e 'const b=[].concat(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")));console.log(b[0].id)' "$RUNNER_TEMP/build.json")
+          echo "BUILD_ID=$BUILD_ID" >> "$GITHUB_ENV"
+          echo "EAS build id: $BUILD_ID" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Start cloud iPhone session with the build
+        run: |
+          npx --yes eas-cli@latest simulator:start --platform ios --type agent-device \
+            --build-id "$BUILD_ID" --name "Slipstream demo and GPS route" \
+            --max-duration-minutes 30 --max-idle-time-minutes 10 --non-interactive
+          npx --yes eas-cli@latest simulator:get --json --non-interactive | tee "$EVIDENCE/session.json" || true
+
+      - name: Open the app and enter the demo
+        run: |
+          EXEC="npx --yes eas-cli@latest simulator:exec npx --yes agent-device@latest"
+          $EXEC open app.nightshift.ios --platform ios
+          sleep 15
+          $EXEC snapshot -i > "$EVIDENCE/snapshot-1.txt" || true
+          REF=$(grep -i "try the demo" "$EVIDENCE/snapshot-1.txt" | grep -oE '@e[0-9]+' | head -n 1)
+          if [ -n "$REF" ]; then $EXEC press "$REF"; else echo "No demo button found in snapshot."; fi
+          sleep 10
+          npx --yes eas-cli@latest simulator:control screenshot.capture --output "$EVIDENCE/02-demo.png" || true
+
+      - name: Replay simulated GPS route
+        run: |
+          # Straight run north across London: 40 points, 3 seconds apart.
+          awk 'BEGIN { for (i = 0; i < 40; i++) printf "%.6f %.6f\n", 51.5074 + (51.5300-51.5074)*i/39, -0.1278 + (-0.1000+0.1278)*i/39 }' > "$RUNNER_TEMP/route.txt"
+          while read -r LAT LON; do
+            npx --yes eas-cli@latest simulator:control location.set "$LAT" "$LON" || true
+            sleep 3
+          done < "$RUNNER_TEMP/route.txt"
+          npx --yes eas-cli@latest simulator:control screenshot.capture --output "$EVIDENCE/03-after-route.png" || true
+
+      - name: Stop session
+        if: always()
+        run: npx --yes eas-cli@latest simulator:stop || true
+
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: simulator-evidence
+          path: ${{ runner.temp }}/evidence
+          if-no-files-found: warn
+          retention-days: 14
