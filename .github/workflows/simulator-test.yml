@@ -50,13 +50,29 @@ jobs:
       - name: Build simulator app (Release, unsigned)
         run: |
           WORKSPACE=$(find ios -maxdepth 1 -name '*.xcworkspace' | head -n 1)
-          SCHEME=$(xcodebuild -list -workspace "$WORKSPACE" -json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).workspace.schemes[0]))')
+          NAME=$(basename "$WORKSPACE" .xcworkspace)
+          SCHEME=$(xcodebuild -list -workspace "$WORKSPACE" -json | node -e '
+            let s = "";
+            process.stdin.on("data", d => (s += d)).on("end", () => {
+              const schemes = JSON.parse(s).workspace.schemes || [];
+              const want = process.argv[1];
+              console.log(schemes.includes(want) ? want : (schemes[0] || ""));
+            });' "$NAME")
+          echo "Scheme: $SCHEME"
+          set +e
           xcodebuild -workspace "$WORKSPACE" -scheme "$SCHEME" -configuration Release \
             -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO build > "$RUNNER_TEMP/xcodebuild.log" 2>&1 \
-            || { tail -60 "$RUNNER_TEMP/xcodebuild.log"; exit 1; }
-          APP=$(find "$RUNNER_TEMP/dd/Build/Products/Release-iphonesimulator" -maxdepth 1 -name '*.app' | head -n 1)
-          test -n "$APP" || { echo "::error::No .app built."; exit 1; }
+            -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO build > "$RUNNER_TEMP/xcodebuild.log" 2>&1
+          RC=$?
+          set -e
+          grep -E "error:|BUILD (SUCCEEDED|FAILED)" "$RUNNER_TEMP/xcodebuild.log" | head -40
+          test "$RC" -eq 0 || { echo "::error::xcodebuild exited $RC"; tail -80 "$RUNNER_TEMP/xcodebuild.log"; exit 1; }
+          APP=$(find "$RUNNER_TEMP/dd/Build/Products" -name '*.app' -path '*iphonesimulator*' -not -path '*.appex*' | head -n 1)
+          if [ -z "$APP" ]; then
+            echo "::error::No .app found under Build/Products. Files there:"
+            find "$RUNNER_TEMP/dd/Build/Products" -maxdepth 3 | head -40
+            exit 1
+          fi
           echo "APP=$APP" >> "$GITHUB_ENV"
           echo "EVIDENCE=$RUNNER_TEMP/evidence" >> "$GITHUB_ENV"
           mkdir -p "$RUNNER_TEMP/evidence"
